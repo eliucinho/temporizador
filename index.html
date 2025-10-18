@@ -69,6 +69,7 @@
           background: rgba(255, 255, 255, 0.9);
           box-shadow: 0 4px 24px rgba(0, 0, 0, 0.1);
           transition: transform 0.3s ease;
+          overflow: hidden; /* recorta el contenido (imagen) para mantener forma circular */
         }
 
         .logo:hover {
@@ -77,14 +78,83 @@
 
         .logo img {
           position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-          width: 70%;
-          height: 70%;
-          object-fit: contain;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover; /* recorta (crop) manteniendo centro */
           filter: grayscale(15%);
           opacity: 0.9;
+          display: block;
+        }
+
+        /* ==== Animación llamativa y escalado responsive cuando corre el temporizador ==== */
+        @keyframes growBounce {
+          0% {
+            transform: scale(1);
+          }
+          60% {
+            transform: scale(1.12);
+          }
+          80% {
+            transform: scale(0.98);
+          }
+          100% {
+            transform: scale(1.05);
+          }
+        }
+
+        /* Valores por defecto responsivos (mantener proporciones cuando no corre) */
+        .logo {
+          width: clamp(88px, 14vw, 160px);
+          height: clamp(88px, 14vw, 160px);
+          transition: width 0.45s cubic-bezier(.2,.9,.2,1), height 0.45s cubic-bezier(.2,.9,.2,1), transform 0.45s ease;
+        }
+
+        .timer-display {
+          font-size: clamp(2rem, 5.5vw, 4.5rem);
+          transition: font-size 0.45s cubic-bezier(.2,.9,.2,1), transform 0.45s ease;
+        }
+
+        /* Estado 'running' — escala relativa al viewport; objetivo: ~1/4–1/3 del ancho en pantallas grandes */
+        .container.running .logo {
+          width: clamp(120px, 25vw, 360px);
+          height: clamp(120px, 25vw, 360px);
+          animation: growBounce 700ms cubic-bezier(.2,.9,.2,1);
+        }
+
+        .container.running .timer-display {
+          font-size: clamp(2.4rem, 8.5vw, 7.5rem);
+          transform-origin: center;
+          animation: growBounce 700ms cubic-bezier(.2,.9,.2,1);
+        }
+
+        /* Ajustes extra: también agrandar motivos/labels si se desea coherencia visual */
+        .container.running .timer-label {
+          transform: scale(1.05);
+          transition: transform 0.45s ease;
+        }
+
+        /* Cuando el contenedor está en running y tiene show-reason, mostrar el motivo con animación */
+        .container.running.show-reason #selectedReason {
+          visibility: visible;
+          opacity: 1;
+          transform: translateY(0);
+          transition-delay: 0s;
+          /* quitar el delay en visibility */
+          transition: opacity 600ms ease, transform 600ms ease;
+        }
+
+        /* Limitar tamaños en móviles para mantener usabilidad */
+        @media (max-width: 480px) {
+          .container.running .logo {
+            width: clamp(96px, 28vw, 160px);
+            height: clamp(96px, 28vw, 160px);
+          }
+
+          .container.running .timer-display {
+            font-size: clamp(1.8rem, 9.5vw, 3.8rem);
+          }
         }
 
         /* ==== Spinner SVG ==== */
@@ -200,9 +270,20 @@
         /* ==== Motivo (texto seleccionado) ==== */
         #selectedReason {
           font-size: 1.25rem;
-          margin: 0.5rem 0;
+          margin: 0.25rem 0 0.5rem 0;
           color: #4a5568;
-          display: none;
+          /* Mantener en DOM pero oculto por defecto; reservamos espacio con min-height */
+          visibility: hidden;
+          opacity: 0;
+          transform: translateY(-6px);
+          transition: opacity 600ms ease, transform 600ms ease, visibility 0s linear 600ms;
+          min-height: 1.4rem;
+          max-width: 90%;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          display: block;
+          text-align: center;
         }
 
         /* ==== Display (Temporizador) ==== */
@@ -528,18 +609,21 @@
 function startTimer() {
     isRunning = true;
     spinner.classList.add('active');
+  // Añadir clase running al contenedor para activar estilos de escalado
+  document.querySelector('.container').classList.add('running');
     timeEnded = false;
     spinnerAnimateCircle.style.stroke = '#7BC8A4';
 
     document.querySelectorAll('.time-btn').forEach(btn => btn.style.display = 'none');
     pinsContainer.style.display = 'none';
     timerLabel.classList.add('hidden');
-    if (selectedPin) {
-        selectedReason.textContent = selectedPin;
-    } else {
-        selectedReason.textContent = '';
-    }
-    selectedReason.style.display = 'block';
+  if (selectedPin) {
+    selectedReason.textContent = selectedPin;
+    document.querySelector('.container').classList.add('show-reason');
+  } else {
+    selectedReason.textContent = '';
+    document.querySelector('.container').classList.remove('show-reason');
+  }
 
     toggleBtn.textContent = 'Detener';
     toggleBtn.classList.add('running');
@@ -572,6 +656,8 @@ function stopTimer() {
     intervalId = null;
     isRunning = false;
     spinner.classList.remove('active');
+  // Remover la clase running para volver a tamaño normal
+  document.querySelector('.container').classList.remove('running');
     spinnerAnimateCircle.style.stroke = '#7BC8A4';
     document.querySelectorAll('.time-btn').forEach(btn => btn.style.display = 'inline-block');
     pinsContainer.style.display = 'flex';
@@ -584,12 +670,6 @@ function stopTimer() {
     document.getElementById('resetBtn').style.display = 'inline-block';
 }
 
-function resetTimer() {
-    totalSeconds = 600;
-    updateDisplay();
-    stopTimer();
-}
-
     function endAlarmState() {
       timerDisplay.classList.remove('blinking');
       pinsContainer.style.display = 'flex';
@@ -599,7 +679,16 @@ function resetTimer() {
       stopAlarm();
       spinnerAnimateCircle.style.stroke = '#7BC8A4';
       timeEnded = false;
+      // Asegurar que el contenedor no quede en estado running
+      document.querySelector('.container').classList.remove('running');
     }
+
+function resetTimer() {
+    totalSeconds = 600;
+    updateDisplay();
+    stopTimer();
+}
+
 
     function startAlarm() {
       if (!alarmAudio) {
@@ -624,8 +713,7 @@ function resetTimer() {
       const pinElement = e.currentTarget;
       pinElement.classList.add('selected');
       selectedPin = pinElement.getAttribute('data-value') || pinElement.textContent.trim();
-      selectedReason.textContent = selectedPin;
-      selectedReason.style.display = 'none';
+  selectedReason.textContent = selectedPin;
     }
 
     // Convierte "Personalizar" en input y evita que se procese dos veces
@@ -665,8 +753,7 @@ function resetTimer() {
         document.querySelectorAll('.pin').forEach(pin => pin.classList.remove('selected'));
         newPinEl.classList.add('selected');
         selectedPin = newText;
-        selectedReason.textContent = selectedPin;
-        selectedReason.style.display = 'none';
+  selectedReason.textContent = selectedPin;
       }
       revertToPersonalizar(pinElement);
     }
